@@ -1,0 +1,11 @@
+1
+00:00:00,000 --> 00:00:20,000
+Bank Staff: Refresh stock (12h freshness guard).
+
+2
+00:00:20,000 --> 00:00:45,000
+Human approves AI swap recommendation.
+
+3
+00:00:45,000 --> 00:01:03,000
+Generate Transfer Compliance Manifest (SIMULATED).

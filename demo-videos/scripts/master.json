@@ -1,0 +1,17 @@
+{
+  "id": "master",
+  "title": "Master End-to-End Roadmap Demo",
+  "role": "coordinator",
+  "duration_target": "8-10 min",
+  "steps": [
+    { "t": 0, "view": "home", "role": "coordinator", "action": "reset_demo", "narration": "Welcome to the Blood and Platelet Exchange Network. All data, TTI results, temperatures, OTPs and notifications in this prototype are synthetic and simulated.", "subtitle": "All data, TTI results, temperatures, OTPs and notifications are SIMULATED." },
+    { "t": 18, "view": "map", "role": "coordinator", "action": "inspect_map", "narration": "First, we detect expiring stock. Bank A holds 4 O+ platelets with 2 days left against demand of 1 per day, meaning 2 units would expire unused.", "subtitle": "Detect: Bank A has 4 platelets expiring in 2 days (2 would be wasted)." },
+    { "t": 40, "view": "bank", "role": "bank", "action": "approve_swap", "narration": "Next, our FEFO optimizer proposes moving expiring units to Bank B. AI proposes and solvers validate, while a human bank staff member approves every transfer.", "subtitle": "Match & Approve: Human approves the swap; waste drops 2 to 0." },
+    { "t": 68, "view": "bank", "role": "bank", "action": "generate_manifest", "narration": "We generate a Transfer Compliance Manifest with unit IDs, simulated TTI status, and temperature range. Generating a manifest does not submit anything to SBTC.", "subtitle": "Compliance: Transfer Manifest generated (SIMULATED)." },
+    { "t": 95, "view": "hospital", "role": "hospital", "action": "search_and_request", "narration": "Now a hospital searches for O+ platelets. Banks are ranked by availability, distance, and remaining shelf life, and the hospital sends a request with agent delivery.", "subtitle": "Hospital Search: Ranked banks and request submitted." },
+    { "t": 125, "view": "agent", "role": "agent", "action": "agent_deliver", "narration": "A trained human agent accepts the task, confirms pickup with QR scan, logs simulated transport temperature, and delivers with a 4-digit OTP confirmation.", "subtitle": "Move & Deliver: QR scan, temp check (20-24C), OTP handover." },
+    { "t": 155, "view": "ledger", "role": "coordinator", "action": "inspect_ledger", "narration": "The unit ledger updates automatically: who owes whom in units, never money. Blood is never sold; the platform charges only software and delivery fees.", "subtitle": "Settle: Unit ledger updated. Blood is never sold." },
+    { "t": 180, "view": "impact", "role": "coordinator", "action": "run_impact", "narration": "Finally, the Before versus After simulator shows simulated wastage prevented and the sustainable software and delivery revenue model.", "subtitle": "Impact: Simulated wastage prevented & sustainable unit economics." }
+  ]
+}
+

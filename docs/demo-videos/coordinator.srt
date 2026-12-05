@@ -1,0 +1,7 @@
+1
+00:00:00,000 --> 00:00:25,000
+Coordinator: Network pulse, AI kill switches & SBTC audit.
+
+2
+00:00:25,000 --> 00:00:43,000
+Fair unit ledger & before/after impact.

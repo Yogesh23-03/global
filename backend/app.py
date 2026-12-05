@@ -3,9 +3,9 @@ import uuid, random, json, asyncio, os
 from datetime import datetime, timedelta
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, HTMLResponse
 from pydantic import BaseModel
-from .store import init, db, q_all, audit, engine, to_dict, Site, Unit, Request, Transfer, Agent, Task, Ledger, AIAction
+from .store import init, db, q_all, audit, engine, to_dict, Site, Unit, Request, Transfer, Agent, Task, Ledger, Manifest, TemperatureLog, Notification, AIAction
 from .seed import seed
 from . import logic
 from . import ai_service
@@ -30,12 +30,82 @@ def site_dict():
 
 # ---------- core ----------
 @app.get("/api/sites")
-def sites(): return q_all("sites")
+def sites():
+    now = datetime.now()
+    out = []
+    for s in q_all("sites"):
+        sh = round(logic.stale_hours(s, now), 1)
+        st = sh > logic.STALE_HOURS
+        out.append({
+            **s,
+            "stale": st,
+            "stale_hours": sh,
+            "stale_threshold_h": logic.STALE_HOURS,
+            "stale_banner": "Stock update required to unlock swaps" if st else "",
+        })
+    return out
+
+
+@app.post("/api/sites/{sid}/refresh")
+def refresh_site(sid: str):
+    with db() as s:
+        site = s.query(Site).filter_by(id=sid).first()
+        if not site:
+            raise HTTPException(404, "site not found")
+        site.last_updated = datetime.now().isoformat()
+    audit("bank-staff", "site.stock_refreshed", sid, entity=sid)
+    bump()
+    return {"ok": True, "site_id": sid, "last_updated": datetime.now().isoformat()}
+
 
 @app.get("/api/units")
 def units(site_id: str = ""):
     all_u = q_all("units")
     return [u for u in all_u if not site_id or u["site_id"] == site_id]
+
+
+@app.post("/api/units")
+def add_unit(body: dict):
+    uid = body.get("id") or ("u-" + uuid.uuid4().hex[:6])
+    site_id = body.get("site_id", "bank-a")
+    comp = body.get("component", "platelet")
+    days = float(body.get("days_left", 5 if comp == "platelet" else 35))
+    with db() as s:
+        s.add(Unit(
+            id=uid, site_id=site_id, origin_site_id=body.get("origin_site_id", site_id),
+            component=comp, abo_rh=body.get("abo_rh", "O+"),
+            expires_at=(datetime.now() + timedelta(days=days)).isoformat(),
+            status=body.get("status", "available"),
+            needs_fresh=1 if body.get("needs_fresh") else 0,
+            tti_cleared=1 if body.get("tti_cleared", True) else 0,
+            tti_report_ref=body.get("tti_report_ref") or f"TTI-SIM-{uid[-4:].upper()}",
+        ))
+        site = s.query(Site).filter_by(id=site_id).first()
+        if site:
+            site.last_updated = datetime.now().isoformat()
+    audit("bank-staff", "unit.added", f"{comp} {body.get('abo_rh','O+')} at {site_id}", entity=uid)
+    bump()
+    return {"ok": True, "id": uid}
+
+
+@app.post("/api/units/{uid}/status")
+def unit_status(uid: str, body: dict):
+    st = body.get("status", "available")
+    if st not in ("available", "reserved", "transferred", "quarantined", "discarded"):
+        raise HTTPException(400, "invalid unit status")
+    with db() as s:
+        u = s.query(Unit).filter_by(id=uid).first()
+        if not u:
+            raise HTTPException(404, "unit not found")
+        u.status = st
+        if "tti_cleared" in body:
+            u.tti_cleared = 1 if body["tti_cleared"] else 0
+        site = s.query(Site).filter_by(id=u.site_id).first()
+        if site:
+            site.last_updated = datetime.now().isoformat()
+    audit("bank-staff", f"unit.{st}", uid, entity=uid)
+    bump()
+    return {"ok": True, "id": uid, "status": st}
 
 @app.get("/api/forecast")
 def forecast(site_id: str, component: str = "platelet", days: int = 7):
@@ -305,7 +375,10 @@ def otp(tid: str, body: dict):
         if tr:
             cand = s.query(Unit).filter_by(site_id=tr.from_site, component=tr.component, status="available").order_by(Unit.expires_at).limit(tr.units).all()
             moved = 0
-            for u in cand: u.site_id = tr.to_site; moved += 1
+            for u in cand:
+                u.site_id = tr.to_site
+                u.status = "transferred" if tr.type == "request" else "available"
+                moved += 1
             tr.status = "closed"
             for l in s.query(Ledger).filter_by(creditor=tr.from_site, debtor=tr.to_site, component=tr.component, status="open").all():
                 l.status = "settled"
@@ -315,6 +388,225 @@ def otp(tid: str, body: dict):
             audit("agent", "task.delivered-otp-ok", tid)
             bump(); return {"ok": True, "moved": moved}
     bump(); return {"ok": True, "moved": 0}
+
+
+@app.post("/api/tasks/{tid}/temperature")
+def task_temperature(tid: str, body: dict):
+    temp_c = float(body.get("temp_c", 22.0))
+    log_ref = body.get("log_ref") or ("TEMP-SIM-" + uuid.uuid4().hex[:6].upper())
+    quarantined = []
+    with db() as s:
+        t = s.query(Task).filter_by(id=tid).first()
+        if not t:
+            raise HTTPException(404, "task not found")
+        tr = s.query(Transfer).filter_by(id=t.transfer_id).first()
+        comp = tr.component if tr else body.get("component", "platelet")
+        ok, lo, hi = logic.check_temperature(comp, temp_c)
+        t.temp_ok = 1 if ok else 0
+        t.temperature_log_ref = log_ref
+        s.add(TemperatureLog(
+            id="tlog-" + uuid.uuid4().hex[:8], task_id=tid, transfer_id=t.transfer_id,
+            component=comp, temp_c=temp_c, min_c=lo, max_c=hi,
+            temp_ok=1 if ok else 0, log_ref=log_ref,
+            recorded_at=datetime.now().isoformat(), recorded_by=body.get("recorded_by", "agent"), simulated=1,
+        ))
+        if not ok and tr:
+            cand = s.query(Unit).filter_by(site_id=tr.from_site, component=comp, status="available").limit(tr.units).all()
+            for u in cand:
+                u.status = "quarantined"
+                quarantined.append(u.id)
+    audit("agent", "temperature.checked" if ok else "temperature.failed.quarantined",
+          f"{temp_c}C (range {lo}-{hi}C) ref={log_ref} quarantined={quarantined}", entity=tid)
+    bump()
+    return {"ok": True, "temp_ok": ok, "temp_c": temp_c, "range": [lo, hi], "log_ref": log_ref, "quarantined": quarantined, "simulated": True}
+
+
+@app.get("/api/temperature-logs")
+def get_temp_logs(task_id: str = "", transfer_id: str = ""):
+    rows = q_all("temperature_logs")
+    if task_id:
+        rows = [r for r in rows if r["task_id"] == task_id]
+    if transfer_id:
+        rows = [r for r in rows if r["transfer_id"] == transfer_id]
+    return rows[::-1]
+
+
+@app.post("/api/tasks/{tid}/fail")
+def task_fail(tid: str, body: dict = {}):
+    reason = body.get("reason", "Delivery rejected or delayed")
+    decision = body.get("decision", "quarantine")  # quarantine|return
+    flagged = []
+    with db() as s:
+        t = s.query(Task).filter_by(id=tid).first()
+        if not t:
+            raise HTTPException(404, "task not found")
+        t.status = "failed"
+        tr = s.query(Transfer).filter_by(id=t.transfer_id).first()
+        if tr:
+            tr.status = "failed"
+            cand = s.query(Unit).filter_by(site_id=tr.from_site, component=tr.component, status="available").limit(tr.units).all()
+            for u in cand:
+                u.status = "quarantined" if decision == "quarantine" else "available"
+                flagged.append(u.id)
+        ag = s.query(Agent).filter_by(id=t.agent_id).first()
+        if ag and ag.kind == "human":
+            ag.status = "on_shift"
+    audit("coordinator", "task.failed", f"reason={reason} decision={decision} units={flagged}", entity=tid)
+    bump()
+    return {"ok": True, "status": "failed", "flagged_units": flagged, "decision": decision}
+
+
+@app.post("/api/transfers/hospital-return")
+def hospital_return(body: dict):
+    tid = "t-" + uuid.uuid4().hex[:8]
+    from_site = body.get("from_site", "hosp-2")
+    to_site = body.get("to_site", "bank-a")
+    comp = body.get("component", "platelet")
+    units_n = int(body.get("units", 2))
+    with db() as s:
+        s.add(Transfer(
+            id=tid, from_site=from_site, to_site=to_site, units=units_n,
+            type="hospital_return", requested_by=from_site, approved_by="receiving-bank",
+            status="approved", agent_id="", fee=400, component=comp, proposed_by="human",
+        ))
+    res = mk_task(tid, from_site)
+    audit(from_site, "transfer.hospital_return", f"{units_n}x {comp} {from_site}->{to_site}", entity=tid)
+    bump()
+    return {"transfer_id": tid, **res}
+
+
+@app.post("/api/transfers/{tid}/manifest")
+def generate_manifest(tid: str, body: dict = {}):
+    with db() as s:
+        tr = s.query(Transfer).filter_by(id=tid).first()
+        if not tr:
+            raise HTTPException(404, "transfer not found")
+        existing = s.query(Manifest).filter_by(transfer_id=tid).first()
+        if existing:
+            return to_dict(existing)
+        mid = "MAN-SIM-" + uuid.uuid4().hex[:6].upper()
+        cand = s.query(Unit).filter_by(site_id=tr.from_site, component=tr.component).limit(tr.units).all()
+        if not cand:
+            cand = s.query(Unit).filter_by(site_id=tr.to_site, component=tr.component).limit(tr.units).all()
+        unit_ids = [u.id for u in cand]
+        tti_refs = [u.tti_report_ref or f"TTI-SIM-{u.id}" for u in cand]
+        abo = cand[0].abo_rh if cand else "O+"
+        task = s.query(Task).filter_by(transfer_id=tid).first()
+        tlogs = s.query(TemperatureLog).filter_by(transfer_id=tid).all()
+        temp_str = (f"{tlogs[-1].temp_c}C ({'OK' if tlogs[-1].temp_ok else 'FAIL'}) ref={tlogs[-1].log_ref}"
+                    if tlogs else ("SIMULATED 22.0C (OK)" if tr.component == "platelet" else "SIMULATED 4.0C (OK)"))
+        req_range = "20-24C agitated (NEVER refrigerated)" if tr.component == "platelet" else "2-6C cold chain"
+        ag = s.query(Agent).filter_by(id=tr.agent_id).first() if tr.agent_id else None
+        ag_str = f"{ag.name} ({ag.vehicle}, {ag.phone})" if ag else (tr.agent_id or "Collection / Courier")
+        handover = f"OTP confirmed at {task.delivered_at}" if (task and task.delivered_at) else "Pending handover OTP"
+        m = Manifest(
+            id=mid, transfer_id=tid, origin_site=tr.from_site, destination_site=tr.to_site,
+            unit_ids_json=json.dumps(unit_ids), component=tr.component, abo_rh=abo,
+            tti_status="SIMULATED CLEARED", tti_report_refs_json=json.dumps(tti_refs),
+            required_temp_range=req_range, actual_temp_log=temp_str,
+            agent_details=ag_str, handover_confirmation=handover,
+            generated_at=datetime.now().isoformat(), generated_by=body.get("generated_by", "bank-staff"), simulated=1,
+        )
+        s.add(m)
+        tr.manifest_id = mid
+        out = to_dict(m)
+    audit("bank-staff", "manifest.generated", f"{mid} for {tid}", entity=tid)
+    bump()
+    return out
+
+
+@app.get("/api/transfers/{tid}/manifest/print", response_class=HTMLResponse)
+def print_manifest(tid: str):
+    m = next((x for x in q_all("manifests") if x["transfer_id"] == tid), None)
+    if not m:
+        m = generate_manifest(tid, {})
+    sites = site_dict()
+    orig = sites.get(m["origin_site"], {}).get("name", m["origin_site"])
+    dest = sites.get(m["destination_site"], {}).get("name", m["destination_site"])
+    html = f"""<!doctype html><html><head><meta charset="utf-8"><title>Transfer Compliance Manifest {m['id']}</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:760px;margin:24px auto;padding:24px;color:#0f172a}}
+.badge{{display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700}}
+table{{width:100%;border-collapse:collapse;margin-top:16px}}td,th{{border:1px solid #cbd5e1;padding:8px 10px;text-align:left;font-size:14px}}
+th{{background:#f1f5f9;width:220px}}.note{{margin-top:18px;padding:12px;background:#fff1f2;border:1px solid #fecdd3;border-radius:8px;font-size:13px}}
+@media print{{.no-print{{display:none}}}}</style></head><body>
+<div style="display:flex;justify-content:space-between;align-items:center">
+  <div><h1 style="margin:0;font-size:22px">Transfer Compliance Manifest</h1><div style="color:#475569;font-size:13px">ID: {m['id']} · Generated: {m['generated_at']}</div></div>
+  <span class="badge">SIMULATED PROTOTYPE RECORD</span>
+</div>
+<div class="no-print" style="margin-top:12px"><button onclick="window.print()" style="padding:8px 14px;background:#e11d48;color:#fff;border:0;border-radius:8px;cursor:pointer;font-weight:600">Print / Save as PDF</button></div>
+<table>
+  <tr><th>Transfer ID</th><td>{m['transfer_id']}</td></tr>
+  <tr><th>Origin Bank</th><td>{orig} ({m['origin_site']})</td></tr>
+  <tr><th>Destination Site</th><td>{dest} ({m['destination_site']})</td></tr>
+  <tr><th>Component &amp; Group</th><td>{m['component']} · {m['abo_rh']}</td></tr>
+  <tr><th>Unit IDs</th><td>{m['unit_ids_json']}</td></tr>
+  <tr><th>Verified TTI Status</th><td>{m['tti_status']} (SIMULATED)</td></tr>
+  <tr><th>TTI Report References</th><td>{m['tti_report_refs_json']}</td></tr>
+  <tr><th>Required Temp Range</th><td>{m['required_temp_range']}</td></tr>
+  <tr><th>Actual Temp Log</th><td>{m['actual_temp_log']} (SIMULATED)</td></tr>
+  <tr><th>Agent / Transport</th><td>{m['agent_details']}</td></tr>
+  <tr><th>Handover Confirmation</th><td>{m['handover_confirmation']} (SIMULATED OTP)</td></tr>
+</table>
+<div class="note"><b>Important compliance note:</b> Generating this manifest does <b>not</b> submit any notification to SBTC or any regulatory authority. All TTI results, temperatures, OTPs and manifests in this prototype are <b>SIMULATED</b>.</div>
+</body></html>"""
+    return HTMLResponse(content=html)
+
+
+@app.post("/api/transfers/{tid}/sbtc")
+def record_sbtc(tid: str, body: dict):
+    st = body.get("status", "submitted")
+    sub_date = body.get("submission_date") or datetime.now().date().isoformat()
+    ref = body.get("reference_number") or ("SBTC-SIM-" + uuid.uuid4().hex[:6].upper())
+    ack = body.get("acknowledgement", "SIMULATED acknowledgement recorded")
+    nid = "sbtc-" + uuid.uuid4().hex[:8]
+    with db() as s:
+        tr = s.query(Transfer).filter_by(id=tid).first()
+        if not tr:
+            raise HTTPException(404, "transfer not found")
+        tr.sbtc_intimation_status = st
+        tr.sbtc_reference = ref
+        s.add(Notification(
+            id=nid, transfer_id=tid, authority="SBTC", status=st,
+            submission_date=sub_date, reference_number=ref, acknowledgement=ack,
+            note="SIMULATED SBTC intimation record; generating a manifest does not submit anything.", simulated=1,
+        ))
+    audit("coordinator", "sbtc.intimation_recorded", f"{tid} status={st} ref={ref}", entity=tid)
+    bump()
+    return {"ok": True, "id": nid, "reference_number": ref, "status": st, "simulated": True}
+
+
+@app.get("/api/notifications")
+def get_notifications(transfer_id: str = ""):
+    rows = q_all("notifications")
+    if transfer_id:
+        rows = [r for r in rows if r["transfer_id"] == transfer_id]
+    return rows[::-1]
+
+
+@app.get("/api/transfers/{tid}/audit")
+def transfer_audit(tid: str):
+    tr = next((x for x in q_all("transfers") if x["id"] == tid), None)
+    if not tr:
+        raise HTTPException(404, "transfer not found")
+    task = next((x for x in q_all("tasks") if x["transfer_id"] == tid), None)
+    manifest = next((x for x in q_all("manifests") if x["transfer_id"] == tid), None)
+    tlogs = [x for x in q_all("temperature_logs") if x["transfer_id"] == tid]
+    notifs = [x for x in q_all("notifications") if x["transfer_id"] == tid]
+    events = [a for a in q_all("audit_log") if a.get("entity") == tid or tid in (a.get("detail") or "")]
+    return {
+        "transfer": tr,
+        "requester": tr.get("requested_by"),
+        "approver": tr.get("approved_by"),
+        "agent_id": tr.get("agent_id"),
+        "task": task,
+        "qr_confirmed": bool(task.get("qr_confirmed")) if task else False,
+        "temperature_logs": tlogs,
+        "otp_confirmed": (task.get("status") in ("delivered", "closed")) if task else False,
+        "manifest": manifest,
+        "sbtc_notifications": notifs,
+        "events": events[::-1],
+        "simulated": True,
+    }
 
 # simulate / impact / scenarios / reset / overview / audit
 @app.post("/api/simulate")
@@ -498,7 +790,7 @@ def ai_watchdog(language: str = "en"):
     for s in q_all("sites"):
         try: h = (now - datetime.fromisoformat(s["last_updated"])).total_seconds() / 3600
         except Exception: h = 0
-        if h > 6: alerts.append({"kind": "stale_data", "site": s["id"], "detail": f"no update for {h:.0f}h"})
+        if h > logic.STALE_HOURS: alerts.append({"kind": "stale_data", "site": s["id"], "detail": f"no update for {h:.0f}h"})
     for t in q_all("tasks"):
         if t["status"] in ("requested", "assigned"): alerts.append({"kind": "stuck_task", "site": t["id"], "detail": f"{t['pickup_site']}→{t['drop_site']} {t['status']}"})
     for l in q_all("ledger"):

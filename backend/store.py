@@ -27,11 +27,14 @@ class Unit(Base):
     __tablename__ = "units"
     id = Column(String, primary_key=True)
     site_id = Column(String)
+    origin_site_id = Column(String, default="")
     component = Column(String)
     abo_rh = Column(String)
     expires_at = Column(String)
-    status = Column(String)
+    status = Column(String)  # available|reserved|transferred|quarantined|discarded
     needs_fresh = Column(Integer, default=0)
+    tti_cleared = Column(Integer, default=1)
+    tti_report_ref = Column(String, default="")
 
 
 class User(Base):
@@ -72,6 +75,9 @@ class Transfer(Base):
     fee = Column(Integer)
     component = Column(String, default="platelet")
     proposed_by = Column(String, default="human")  # human|ai
+    manifest_id = Column(String, default="")
+    sbtc_intimation_status = Column(String, default="not_required")
+    sbtc_reference = Column(String, default="")
 
 
 class Agent(Base):
@@ -102,6 +108,8 @@ class Task(Base):
     time_limit = Column(Float)
     qr_confirmed = Column(Integer, default=0)
     progress = Column(Float, default=0)
+    temp_ok = Column(Integer, default=1)
+    temperature_log_ref = Column(String, default="")
 
 
 class Ledger(Base):
@@ -128,6 +136,55 @@ class AIAction(Base):
     created_at = Column(String)
 
 
+class Manifest(Base):
+    __tablename__ = "manifests"
+    id = Column(String, primary_key=True)
+    transfer_id = Column(String)
+    origin_site = Column(String)
+    destination_site = Column(String)
+    unit_ids_json = Column(Text, default="[]")
+    component = Column(String)
+    abo_rh = Column(String, default="O+")
+    tti_status = Column(String, default="SIMULATED CLEARED")
+    tti_report_refs_json = Column(Text, default="[]")
+    required_temp_range = Column(String)
+    actual_temp_log = Column(String, default="SIMULATED OK")
+    agent_details = Column(String, default="")
+    handover_confirmation = Column(String, default="pending")
+    generated_at = Column(String)
+    generated_by = Column(String, default="bank-staff")
+    simulated = Column(Integer, default=1)
+
+
+class TemperatureLog(Base):
+    __tablename__ = "temperature_logs"
+    id = Column(String, primary_key=True)
+    task_id = Column(String)
+    transfer_id = Column(String)
+    component = Column(String)
+    temp_c = Column(Float)
+    min_c = Column(Float)
+    max_c = Column(Float)
+    temp_ok = Column(Integer, default=1)
+    log_ref = Column(String)
+    recorded_at = Column(String)
+    recorded_by = Column(String, default="agent")
+    simulated = Column(Integer, default=1)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    id = Column(String, primary_key=True)
+    transfer_id = Column(String)
+    authority = Column(String, default="SBTC")
+    status = Column(String, default="pending")  # not_required|pending|submitted|acknowledged
+    submission_date = Column(String, default="")
+    reference_number = Column(String, default="")
+    acknowledgement = Column(String, default="")
+    note = Column(String, default="SIMULATED record; generating a manifest does not submit to SBTC.")
+    simulated = Column(Integer, default=1)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_log"
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -141,7 +198,8 @@ class AuditLog(Base):
 TABLES = {
     "sites": Site, "units": Unit, "users": User, "requests": Request,
     "transfers": Transfer, "agents": Agent, "tasks": Task,
-    "ledger": Ledger, "ai_actions": AIAction, "audit_log": AuditLog, "meta": None,
+    "ledger": Ledger, "manifests": Manifest, "temperature_logs": TemperatureLog,
+    "notifications": Notification, "ai_actions": AIAction, "audit_log": AuditLog, "meta": None,
 }
 
 

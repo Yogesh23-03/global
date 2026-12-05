@@ -1,8 +1,8 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { MessageCircle, X } from 'lucide-react'
-import { api } from '@/components/api'
-import { Chip } from '@/components/ui'
+import { MessageCircle, X, Mic } from 'lucide-react'
+import { api, listenOnce } from '@/components/api'
+import { Chip, PulseRing } from '@/components/ui'
 
 const QUICK = {
   hospital: ['Where are 2 O+ platelets available?', 'Track my request', 'Request an agent for pickup'],
@@ -18,6 +18,7 @@ export default function ChatWidget({ lang, role, siteId = '', scenario = 'demo',
   const [streaming, setStreaming] = useState(false)
   const [chips, setChips] = useState([])
   const [streamText, setStreamText] = useState('')
+  const [listening, setListening] = useState(false)
   const scrollRef = useRef(null)
   useEffect(() => { scrollRef.current && (scrollRef.current.scrollTop = scrollRef.current.scrollHeight) }, [msgs, streamText, chips])
 
@@ -89,10 +90,18 @@ export default function ChatWidget({ lang, role, siteId = '', scenario = 'demo',
         </div>
         <div className="flex gap-1.5 mt-2">
           <input value={inp} onChange={e => setInp(e.target.value)} onKeyDown={e => e.key === 'Enter' && send()} disabled={streaming} placeholder="Ask…" className="flex-1 bg-white/10 border border-white/20 rounded-xl px-2 py-1.5 text-xs" />
+          <button onClick={() => {
+            setListening(true)
+            listenOnce(lang === 'en' ? 'en-IN' : lang, (txt, fin) => { if (fin) { setListening(false); send(txt) } }, () => setListening(false))
+            setTimeout(() => setListening(false), 10000)
+          }} title="Voice input" className={`rounded-xl px-2 border border-white/20 ${listening ? 'bg-amber-500 text-black' : 'bg-white/10'}`}><Mic size={14} /></button>
           <button onClick={() => send()} disabled={streaming} className="bg-rose-600 rounded-xl px-3 text-xs font-bold disabled:opacity-40">→</button>
         </div>
+        {listening && <div className="wave mt-1.5 h-5"><span /><span /><span /><span /></div>}
       </div>}
-      <button onClick={() => setOpen(!open)} className="bg-rose-600 hover:bg-rose-500 rounded-full p-3.5 shadow-xl shadow-rose-900/50"><MessageCircle size={20} /></button>
+      <PulseRing>
+        <button onClick={() => setOpen(!open)} title="Open AI Assistant" className="bg-rose-600 hover:bg-rose-500 text-white rounded-full p-3.5 shadow-xl shadow-rose-900/50"><MessageCircle size={20} /></button>
+      </PulseRing>
     </div>
   )
 }

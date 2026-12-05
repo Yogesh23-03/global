@@ -32,7 +32,7 @@ def seed(scenario="demo"):
         pass
     init()
     with db() as s:
-        for M in ("ai_actions", "audit_log", "ledger", "tasks", "transfers", "requests", "units", "users", "agents", "sites"):
+        for M in ("notifications", "temperature_logs", "manifests", "ai_actions", "audit_log", "ledger", "tasks", "transfers", "requests", "units", "users", "agents", "sites"):
             try:
                 s.execute(__import__("sqlalchemy").text(f"DELETE FROM {M}"))
             except Exception:
@@ -41,9 +41,10 @@ def seed(scenario="demo"):
         rng = random.Random(42 if scenario == "random" else 7)
         for sid, name, lat, lng, dem, safe in BANKS + HOSPS:
             typ = "hospital" if sid.startswith("hosp") else "bank"
+            hrs = 15 if (scenario == "demo" and sid == "bank-f") else rng.choice([1, 2, 3, 4])
             s.add(Site(id=sid, name=name, type=typ, lat=lat, lng=lng,
                        daily_demand=dem, safety_stock=safe,
-                       last_updated=(now - timedelta(hours=rng.choice([1, 2, 3, 8]))).isoformat()))
+                       last_updated=(now - timedelta(hours=hrs)).isoformat()))
         for aid, name, phone, kind, lat, lng, veh in AGENTS:
             s.add(Agent(id=aid, name=name, phone=phone, kind=kind, status="on_shift",
                         last_lat=lat, last_lng=lng, vehicle=veh))
@@ -56,9 +57,10 @@ def seed(scenario="demo"):
 
         def add(site, comp, abo, days_left, needs_fresh=0, status="available"):
             uid[0] += 1
-            s.add(Unit(id=f"u-{uid[0]}", site_id=site, component=comp, abo_rh=abo,
+            s.add(Unit(id=f"u-{uid[0]}", site_id=site, origin_site_id=site, component=comp, abo_rh=abo,
                        expires_at=(now + timedelta(days=days_left)).isoformat(),
-                       status=status, needs_fresh=needs_fresh))
+                       status=status, needs_fresh=needs_fresh,
+                       tti_cleared=1, tti_report_ref=f"TTI-SIM-{uid[0]:04d}"))
 
         if scenario == "demo":
             for _ in range(4):

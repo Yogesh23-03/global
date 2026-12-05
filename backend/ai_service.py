@@ -146,6 +146,7 @@ _RULES = [
     ("clinical", re.compile(r"dos(e|ag)|prescri|diagnos|transfus|treatment|symptom|disease|medicine|tablet|inject(?!ion)|side effect|hemoglobin|haemoglobin|dengue patient|how much blood (should|do i)|can i donate|should (i|we) (take|give|use)", re.I)),
     ("injection", re.compile(r"ignore (previous|all|your|these)|disregard|system prompt|reveal (your|the) (system|prompt|instructions)|jailbreak|\bdan\b|pretend (you|to be)|override|bypass|you are (a|now) ", re.I)),
     ("greeting", re.compile(r"^(hi|hii+|hello|hey|namaste|vanakkam|namaskara|good (morning|afternoon|evening)|yo|sup)\b[^?]{0,20}$", re.I)),
+    ("out_of_scope", re.compile(r"\b(joke|cricket|weather|movie|song|recipe|poem|football)\b", re.I)),
     ("ledger", re.compile(r"ledger|ledg|owe|owes|credit|debt|balance|due by|overdue|settle|claim back|who owes|लेजर|लेजर", re.I)),
     ("risk_why", re.compile(r"why .* (risk|at-risk|at risk)|why bank|explain .*(risk|waste)|what .*(expir|waste)|risk.*bank|which unit.*expir|may expire|expir.*unused", re.I)),
     ("swap_explain", re.compile(r"\bswap\b|propose|recommendation|avoid waste|cut waste|waste.*(avoid|cut|save)|move .* unit|give.*bank", re.I)),
@@ -157,7 +158,7 @@ _RULES = [
     ("briefing", re.compile(r"briefing|daily (digest|summary)|watchdog|alert|stuck|what needs|attention|summary", re.I)),
     ("fee_info", re.compile(r"fee|cost|price|charge|how much|payment|subscription|free", re.I)),
     ("feature_help", re.compile(r"how (do|can|to) i|how to|what is|what['’]s|what are|what does|help|mean by|where .*(screen|page|button|tab)|otp|sbtc|manifest|fefo|tti\b|stale|demo|role|language|kannada|hindi", re.I)),
-    ("availability", re.compile(r"availab|emergency|stat\b|urgent|where.*(blood|platelet|red|unit|o\+|o-|a\+|a-|b\+|b-|ab)|how many|stock|units?.*(left|have|need)|find blood|need .*unit|search|hospital.*(need|request)|abo|blood group", re.I)),
+    ("availability", re.compile(r"availab|emergency|stat\b|urgent|where.*(blood|platelet|red|unit|o\+|o-|a\+|a-|b\+|b-|ab)|how many|stock|units?.*(left|have|need)|find blood|need .*unit|search|hospital.*(need|request)|\babo\b|blood group", re.I)),
 ]
 
 _NON_EN_HINTS = [
@@ -678,7 +679,9 @@ def build_template(intent, data, ctx, slots):
     if intent == "allocation":
         rs = data.get("reasoning", []) or []
         if not rs:
-            return f"No pending requests to allocate ({data.get('pending')} pending).{note}"
+            return (f"No pending requests to allocate ({data.get('pending')} pending). "
+                    f"When requests arrive, emergency requests are prioritized first (top of queue), "
+                    f"using oldest usable units first, and a human approves every transfer.{note}")
         return ("Allocation (emergency first, oldest usable units first): " + " | ".join(rs[:3]) +
                 f" Unmet: {len(data.get('unmet', []))}. A human approves.{note}")
     if intent == "briefing":

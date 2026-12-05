@@ -1,9 +1,9 @@
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from datetime import datetime
-from backend.logic import simulate, propose, rank_banks, assign_agent, allocate
+from datetime import datetime, timedelta
+from backend.logic import simulate, propose, rank_banks, assign_agent, allocate, is_stale, check_temperature
 from backend.seed import seed
-from backend.store import q_all, db, Ledger
+from backend.store import q_all, db, Ledger, Site
 
 
 def units_map():
@@ -62,6 +62,25 @@ def test_allocate_under_scarcity():
     assert len(em["units"]) == 2, f"emergency short: {em}"
     assert out["reasoning"], "expected per-line reasoning"
     print("allocation under scarcity OK:", out["reasoning"][0][:100])
+
+
+def test_stale_guard_12h_and_temperature():
+    seed("demo")
+    sites = q_all("sites"); um = units_map(); now = datetime.now()
+    bank_f = next(s for s in sites if s["id"] == "bank-f")
+    assert is_stale(bank_f, now), "bank-f should be >12h stale in demo"
+    # make bank-a stale (>12h) and verify it is excluded from propose()
+    with db() as s:
+        a = s.query(Site).filter_by(id="bank-a").first()
+        a.last_updated = (now - timedelta(hours=13)).isoformat()
+    sites2 = q_all("sites")
+    recs = propose(sites2, um, now)
+    assert all(r["from_site"] != "bank-a" for r in recs), "stale bank-a must be excluded from swaps"
+    ok_plt, _, _ = check_temperature("platelet", 22.0)
+    bad_plt, _, _ = check_temperature("platelet", 4.0)
+    assert ok_plt and not bad_plt, "platelets 20-24C only, never refrigerated"
+    ok_rbc, _, _ = check_temperature("redcell", 4.0)
+    assert ok_rbc, "red cells 2-6C"
 
 
 if __name__ == "__main__":

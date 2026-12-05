@@ -8,7 +8,9 @@
     "dev:web": "npm --prefix frontend run dev",
     "test": "python -m pytest backend/tests/test_logic.py -v",
     "test:chat": "node scripts/test-chat.mjs --expect=mock",
-    "test:chat:live": "node scripts/test-chat.mjs --expect=live"
+    "test:chat:live": "node scripts/test-chat.mjs --expect=live",
+    "demo:record": "node demo-videos/record.mjs",
+    "demo:narrate": "node demo-videos/narrate.mjs"
   },
   "devDependencies": { "concurrently": "^9.0.1" }
 }

@@ -1,0 +1,31 @@
+1
+00:00:00,000 --> 00:00:18,000
+All data, TTI results, temperatures, OTPs and notifications are SIMULATED.
+
+2
+00:00:18,000 --> 00:00:40,000
+Detect: Bank A has 4 platelets expiring in 2 days (2 would be wasted).
+
+3
+00:00:40,000 --> 00:01:08,000
+Match & Approve: Human approves the swap; waste drops 2 to 0.
+
+4
+00:01:08,000 --> 00:01:35,000
+Compliance: Transfer Manifest generated (SIMULATED).
+
+5
+00:01:35,000 --> 00:02:05,000
+Hospital Search: Ranked banks and request submitted.
+
+6
+00:02:05,000 --> 00:02:35,000
+Move & Deliver: QR scan, temp check (20-24C), OTP handover.
+
+7
+00:02:35,000 --> 00:03:00,000
+Settle: Unit ledger updated. Blood is never sold.
+
+8
+00:03:00,000 --> 00:03:18,000
+Impact: Simulated wastage prevented & sustainable unit economics.

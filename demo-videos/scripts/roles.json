@@ -1,0 +1,71 @@
+{
+  "bank": {
+    "title": "Bank Staff — Stock, Expiry Risk, Swap Approval & Manifest",
+    "role": "bank",
+    "steps": [
+      { "t": 0, "view": "bank", "action": "refresh_stock", "narration": "As Bank Staff, all stock, TTI screening results, and manifests shown here are synthetic and simulated. Let us refresh stock to keep the 12-hour freshness guard green.", "subtitle": "Bank Staff: Refresh stock (12h freshness guard)." },
+      { "t": 20, "view": "bank", "action": "approve_swap", "narration": "Bank A has platelets expiring in 2 days. We review the AI swap recommendation and click Approve as a human.", "subtitle": "Human approves AI swap recommendation." },
+      { "t": 45, "view": "bank", "action": "generate_manifest", "narration": "We generate the printable Transfer Compliance Manifest and request a human agent.", "subtitle": "Generate Transfer Compliance Manifest (SIMULATED)." }
+    ]
+  },
+  "hospital": {
+    "title": "Hospital Staff — Search, Ranked Banks, Request & OTP Receipt",
+    "role": "hospital",
+    "steps": [
+      { "t": 0, "view": "hospital", "action": "search", "narration": "Hospital staff search for O+ platelets. All data is synthetic and simulated. Banks are ranked by availability, distance, and shelf life.", "subtitle": "Hospital: Search and compare ranked banks." },
+      { "t": 25, "view": "hospital", "action": "send_request", "narration": "We send a request with agent delivery and track it live from Sent to Delivered with 4-digit OTP confirmation.", "subtitle": "Send request, track live, confirm with OTP (SIMULATED)." }
+    ]
+  },
+  "agent": {
+    "title": "Transfer Agent — Shift, QR Pickup, Temp Check & OTP Delivery",
+    "role": "agent",
+    "steps": [
+      { "t": 0, "view": "agent", "action": "accept", "narration": "Transfer agents toggle shift ON, accept assigned tasks, and scan the unit QR at pickup. All QR, temperatures and OTPs are simulated.", "subtitle": "Agent: Shift ON, accept task, QR scan at pickup." },
+      { "t": 25, "view": "agent", "action": "temp_check", "narration": "Platelets travel at 20 to 24 degrees Celsius with agitation and are never refrigerated. Out-of-range readings quarantine units.", "subtitle": "Log simulated temperature (20-24C platelets) & deliver with OTP." }
+    ]
+  },
+  "coordinator": {
+    "title": "Coordinator — Network Pulse, Ledger, Audit & AI Agents",
+    "role": "coordinator",
+    "steps": [
+      { "t": 0, "view": "coord", "action": "overview", "narration": "Coordinators monitor network pulse, reassign stuck tasks, and control AI kill switches. All data is synthetic and simulated.", "subtitle": "Coordinator: Network pulse, AI kill switches & SBTC audit." },
+      { "t": 25, "view": "ledger", "action": "ledger", "narration": "The ledger tracks unit credits and overdue balances, while before-after simulation proves wastage reduction.", "subtitle": "Fair unit ledger & before/after impact." }
+    ]
+  },
+  "verification": {
+    "title": "Verification Officer — Site & TTI Compliance Review",
+    "role": "verification",
+    "steps": [
+      { "t": 0, "view": "role_home", "narration": "Verification Officers review licensed site registrations and simulated TTI compliance.", "subtitle": "Verification Officer: Site & TTI review (SIMULATED)." }
+    ]
+  },
+  "request_desk": {
+    "title": "Request Desk — Intake & Scam Guard",
+    "role": "request_desk",
+    "steps": [
+      { "t": 0, "view": "role_home", "narration": "Request Desk triages incoming phone or social-media requests and flags scams before publishing.", "subtitle": "Request Desk: Verify requests & flag scams." }
+    ]
+  },
+  "donor": {
+    "title": "Donor & Donor Coordinator — Matching Waves & Slots",
+    "role": "donor",
+    "steps": [
+      { "t": 0, "view": "role_home", "narration": "Donors accept voluntary slots at licensed banks; no donor data is ever exposed to hospitals.", "subtitle": "Donor: Voluntary slot confirmation (SIMULATED)." }
+    ]
+  },
+  "attendant": {
+    "title": "Patient Attendant — Live Request Tracker",
+    "role": "attendant",
+    "steps": [
+      { "t": 0, "view": "role_home", "narration": "Patient attendants track requisition status without seeing donor or cross-hospital patient data.", "subtitle": "Attendant: Live request status tracker." }
+    ]
+  },
+  "ai": {
+    "title": "AI Chatbot & Voice Agent — Grounded, Multilingual & Safe",
+    "role": "coordinator",
+    "steps": [
+      { "t": 0, "view": "ai", "narration": "The AI Assistant answers strictly from live backend tools, supports English, Hindi, Kannada and Telugu, and refuses clinical advice.", "subtitle": "AI Assistant: Tool-grounded, multilingual & safe." }
+    ]
+  }
+}
+

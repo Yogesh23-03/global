@@ -1,7 +1,28 @@
 """Core logic: simulate, forecast, propose, ledger, rank, assign. Pure + testable."""
 from __future__ import annotations
-import math, random
+import math, os, random
 from datetime import datetime, timedelta
+
+STALE_HOURS = int(os.environ.get("STALE_HOURS", "12"))
+TEMP_RANGE = {"platelet": (20.0, 24.0), "redcell": (2.0, 6.0)}
+
+
+def stale_hours(site: dict, now: datetime) -> float:
+    try:
+        lu = datetime.fromisoformat(site.get("last_updated", now.isoformat()))
+        return max(0.0, (now - lu).total_seconds() / 3600.0)
+    except Exception:
+        return 0.0
+
+
+def is_stale(site: dict, now: datetime, threshold_h: float | None = None) -> bool:
+    limit = STALE_HOURS if threshold_h is None else threshold_h
+    return stale_hours(site, now) > limit
+
+
+def check_temperature(component: str, temp_c: float) -> tuple[bool, float, float]:
+    lo, hi = TEMP_RANGE.get(component or "platelet", (20.0, 24.0))
+    return (lo <= float(temp_c) <= hi), lo, hi
 
 COMPAT = {
     "O-": ["O-"],
@@ -100,7 +121,7 @@ def allocate(requests_list: list[dict], sites: list[dict], units_by_site: dict, 
     to explain itself and by the coordinator to approve).
     """
     by_id = {s["id"]: s for s in sites}
-    pools = {sid: [dict(u) for u in ul if u.get("status") == "available" and not u.get("needs_fresh")]
+    pools = {sid: [dict(u) for u in ul if u.get("status") == "available" and not u.get("needs_fresh") and u.get("tti_cleared", 1)]
              for sid, ul in units_by_site.items()}
     order = sorted(requests_list, key=lambda r: (req_priority(r), r.get("needed_by", ""), r.get("id", "")))
     assignments, unmet, reasoning = [], [], []
@@ -153,9 +174,9 @@ def compatible(donor: str, recipient: str) -> bool:
 def propose(sites: list[dict], units_by_site: dict, now: datetime, max_per_day: int = 3) -> list[dict]:
     """Greedy swap/give finder. Returns recommendations with explanation."""
     recs = []
-    banks = [s for s in sites if s["type"] in ("bank", "storage")]
+    banks = [s for s in sites if s["type"] in ("bank", "storage") and not is_stale(s, now)]
     for src in banks:
-        src_units = [u for u in units_by_site.get(src["id"], []) if u.get("status") == "available" and not u.get("needs_fresh")]
+        src_units = [u for u in units_by_site.get(src["id"], []) if u.get("status") == "available" and not u.get("needs_fresh") and u.get("tti_cleared", 1)]
         if not src_units:
             continue
         # waste at src without action over 7 days
@@ -167,7 +188,7 @@ def propose(sites: list[dict], units_by_site: dict, now: datetime, max_per_day: 
                 continue
             km = haversine_km(src["lat"], src["lng"], dst["lat"], dst["lng"])
             td = travel_days(km)
-            dst_units = [u for u in units_by_site.get(dst["id"], []) if u.get("status") == "available"]
+            dst_units = [u for u in units_by_site.get(dst["id"], []) if u.get("status") == "available" and u.get("tti_cleared", 1)]
             # find movable units: same component, arrive with >=48h for platelets
             for comp in ("platelet", "redcell"):
                 su = sorted([u for u in src_units if u["component"] == comp], key=lambda u: u["expires_at"])
@@ -209,6 +230,7 @@ def rank_banks(req: dict, sites: list[dict], units_by_site: dict, now: datetime)
             continue
         avail = [u for u in units_by_site.get(s["id"], [])
                  if u.get("status") == "available" and u.get("component") == req["component"]
+                 and u.get("tti_cleared", 1)
                  and compatible(u.get("abo_rh", "O+"), req["abo_rh"]) and not (req.get("needs_fresh") and False)]
         # shelf after travel
         km = haversine_km(hosp["lat"], hosp["lng"], s["lat"], s["lng"]) if hosp else 5
@@ -221,16 +243,12 @@ def rank_banks(req: dict, sites: list[dict], units_by_site: dict, now: datetime)
             eligible.sort(key=lambda u: u["expires_at"])
         if not eligible:
             continue
-        try:
-            lu = datetime.fromisoformat(s.get("last_updated", now.isoformat()))
-        except Exception:
-            lu = now
-        stale_h = (now - lu).total_seconds() / 3600
+        stale_h = stale_hours(s, now)
         nearest_exp = round(days_left(eligible[0]["expires_at"], now), 1)
         out.append({
             "bank_id": s["id"], "bank": s["name"], "available": len(eligible),
             "nearest_expiry_days": nearest_exp, "km": round(km, 1),
-            "travel_h": round(td * 24, 1), "stale": stale_h > 6, "last_updated": s.get("last_updated"),
+            "travel_h": round(td * 24, 1), "stale": stale_h > STALE_HOURS, "last_updated": s.get("last_updated"),
             "fresh_first": bool(req.get("needs_fresh")),
         })
     # rank: availability desc, distance asc, shelf (older first unless fresh), freshness
