@@ -1,0 +1,14 @@
+{
+  "name": "blood-platelet-exchange",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "concurrently \"python -m uvicorn backend.app:app --port 8000\" \"npm --prefix frontend run dev\"",
+    "dev:api": "python -m uvicorn backend.app:app --port 8000 --reload",
+    "dev:web": "npm --prefix frontend run dev",
+    "test": "python -m pytest backend/tests/test_logic.py -v",
+    "test:chat": "node scripts/test-chat.mjs --expect=mock",
+    "test:chat:live": "node scripts/test-chat.mjs --expect=live"
+  },
+  "devDependencies": { "concurrently": "^9.0.1" }
+}

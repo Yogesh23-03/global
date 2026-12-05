@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { font-family: Inter, 'Noto Sans', system-ui, sans-serif; }
+body { margin: 0; }
+.num { font-variant-numeric: tabular-nums; }
+.bg-scene { background: linear-gradient(135deg, #1e1b4b 0%, #4c1d95 45%, #881337 100%); position: relative; }
+.bg-scene.light { background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 45%, #fff1f2 100%); }
+.blob { position: fixed; border-radius: 9999px; filter: blur(90px); opacity: .35; pointer-events: none; z-index: 0; }
+@media (prefers-reduced-motion: reduce) { .blob { display: none; } * { animation-duration: 0.01ms !important; } }
+.glass { background: rgba(255,255,255,0.12); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.22); box-shadow: 0 8px 32px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.25); border-radius: 1rem; }
+.light .glass { background: rgba(255,255,255,0.82); border: 1px solid rgba(15,23,42,0.10); box-shadow: 0 8px 32px rgba(15,23,42,.10); color: #0f172a; }
+.light .glass .opacity-60, .light .glass .opacity-65, .light .glass .opacity-70, .light .glass .opacity-75, .light .glass .opacity-80 { color: #334155; }
+.light select, .light input { color: #0f172a; }
+.light select option { color: #0f172a; }
+.glass-strong { background: rgba(255,255,255,0.16); backdrop-filter: blur(24px); border: 1px solid rgba(255,255,255,0.28); border-radius: 1rem; box-shadow: 0 12px 40px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.3); }
+.tilt-wrap { perspective: 1200px; }
+.tilt { transition: transform .25s ease, box-shadow .25s ease; transform-style: preserve-3d; }
+.leaflet-container { border-radius: 1rem; z-index: 1; }
+.skel { animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { opacity: .5 } 50% { opacity: 1 } }
+.count-ring { transform: rotate(-90deg); }
+.wave span { display:inline-block; width:4px; margin-right:3px; border-radius:2px; background:#fb7185; animation: wave 0.9s ease-in-out infinite; }
+.wave span:nth-child(2n){ animation-delay:.15s } .wave span:nth-child(3n){ animation-delay:.3s }
+@keyframes wave { 0%,100%{height:8px} 50%{height:22px} }
+.beam { position:relative; overflow:hidden; }
+.beam::after { content:''; position:absolute; inset:-40%; background: conic-gradient(from 0deg, transparent 70%, rgba(251,113,133,.5)); animation: spin 4s linear infinite; pointer-events:none; }
+@keyframes spin { to { transform: rotate(360deg) } }
